@@ -136,25 +136,21 @@ void ReassignDialog::on_reassignBtn_clicked()
     QString reason = ui->reasonEdit->text().trimmed();
 
     if (empId <= 0) {
-        QMessageBox::warning(this, "Warning", "Please select an employee.");
+        m_result.success = false;
+        m_result.message = "Please select an employee to reassign.";
+        accept();
         return;
     }
 
     if (targetTeam.isEmpty()) {
-        QMessageBox::warning(this, "Warning", "Please select a target team.");
+        m_result.success = false;
+        m_result.message = "Please select a target team.";
+        accept();
         return;
     }
 
     m_result = m_scheduler.reassignEmployee(empId, targetTeam, reason);
-
-    if (m_result.success) {
-        accept();
-    } else {
-        QMessageBox::critical(
-            this, "Reassignment Failed",
-            m_result.message
-        );
-    }
+    accept();
 }
 
 void ReassignDialog::on_cancelBtn_clicked()

@@ -24,36 +24,43 @@ bool DatabaseManager::initializeDatabase(const QString& dbPath)
     const bool isDefaultDb = dbPath.isEmpty() || dbPath == QStringLiteral("uniformmanagement.db");
     QString resolvedPath = isDefaultDb ? QStringLiteral("uniformmanagement.db") : dbPath;
 
-    if (isDefaultDb && !QFileInfo::exists(resolvedPath)) {
+    if (isDefaultDb) {
         const QString appDir = QCoreApplication::applicationDirPath();
-        const QStringList candidatePaths = {
-            QDir(appDir).filePath(QStringLiteral("uniformmanagement.db")),
-            QDir(appDir).filePath(QStringLiteral("../uniformmanagement.db")),
-            QDir(appDir).filePath(QStringLiteral("../../uniformmanagement.db")),
-            QDir::current().filePath(QStringLiteral("../uniformmanagement.db")),
-            QDir::current().filePath(QStringLiteral("../../uniformmanagement.db"))
-        };
+        const QString targetInAppDir = appDir.isEmpty()
+            ? QString()
+            : QDir(appDir).filePath(QStringLiteral("uniformmanagement.db"));
 
-        bool foundExisting = false;
-        for (const QString& candidate : candidatePaths) {
-            QFileInfo info(candidate);
-            if (info.exists() && info.isFile()) {
-                foundExisting = true;
-                const QString targetInAppDir = QDir(appDir).filePath(QStringLiteral("uniformmanagement.db"));
-                if (!appDir.isEmpty() && QFileInfo(info.canonicalFilePath()) != QFileInfo(targetInAppDir)) {
-                    QFile::copy(info.canonicalFilePath(), targetInAppDir);
+        if (!targetInAppDir.isEmpty() && QFileInfo::exists(targetInAppDir)) {
+            resolvedPath = targetInAppDir;
+        } else {
+            const QStringList candidatePaths = {
+                QDir(appDir).filePath(QStringLiteral("../uniformmanagement.db")),
+                QDir(appDir).filePath(QStringLiteral("../../uniformmanagement.db")),
+                QDir::current().filePath(QStringLiteral("uniformmanagement.db")),
+                QDir::current().filePath(QStringLiteral("../uniformmanagement.db")),
+                QDir::current().filePath(QStringLiteral("../../uniformmanagement.db"))
+            };
+
+            bool foundExisting = false;
+            for (const QString& candidate : candidatePaths) {
+                QFileInfo info(candidate);
+                if (info.exists() && info.isFile()) {
+                    foundExisting = true;
+                    if (!targetInAppDir.isEmpty() && QFileInfo(info.canonicalFilePath()) != QFileInfo(targetInAppDir)) {
+                        QFile::copy(info.canonicalFilePath(), targetInAppDir);
+                    }
+                    if (!targetInAppDir.isEmpty() && QFileInfo::exists(targetInAppDir)) {
+                        resolvedPath = targetInAppDir;
+                    } else {
+                        resolvedPath = info.canonicalFilePath();
+                    }
+                    break;
                 }
-                if (QFileInfo::exists(targetInAppDir)) {
-                    resolvedPath = targetInAppDir;
-                } else {
-                    resolvedPath = info.canonicalFilePath();
-                }
-                break;
             }
-        }
 
-        if (!foundExisting && !appDir.isEmpty()) {
-            resolvedPath = QDir(appDir).filePath(QStringLiteral("uniformmanagement.db"));
+            if (!foundExisting && !targetInAppDir.isEmpty()) {
+                resolvedPath = targetInAppDir;
+            }
         }
     }
 

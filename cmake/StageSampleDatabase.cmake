@@ -24,6 +24,16 @@ if(EXISTS "${SRC}")
     if(_copy_res EQUAL 0)
         message(STATUS "Populated sample database at: ${DST}")
     endif()
+    # For multi-config generators (Visual Studio on Windows), also refresh any
+    # existing Debug / Release output directories when invoked on the build root.
+    foreach(_cfg Debug Release RelWithDebInfo MinSizeRel)
+        if(_dst_dir AND IS_DIRECTORY "${_dst_dir}/${_cfg}")
+            execute_process(
+                COMMAND "${CMAKE_COMMAND}" -E copy "${SRC}" "${_dst_dir}/${_cfg}/uniformmanagement.db"
+                RESULT_VARIABLE _cfg_copy_res
+            )
+        endif()
+    endforeach()
 elseif(DEFINED SEED_SQL AND EXISTS "${SEED_SQL}")
     find_program(_sqlite3_exe NAMES sqlite3 sqlite3.exe)
     if(_sqlite3_exe)

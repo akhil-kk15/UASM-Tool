@@ -189,10 +189,13 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/uniformmanagement.db")
     # Populate the sample database in both the build root and executable output
     # directory on every build invocation (including when clicking Build in
     # CLion, Visual Studio, or Qt Creator even if no C++ sources changed).
+    # Note: Do not use $<TARGET_FILE_DIR:UASM-Tool> inside stage_sample_db when
+    # UASM-Tool depends on stage_sample_db, as Visual Studio's generator treats
+    # $<TARGET_FILE_DIR:...> as a target dependency and would create a cycle.
     add_custom_target(stage_sample_db ALL
         COMMAND ${CMAKE_COMMAND}
             -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/uniformmanagement.db
-            -DDST=$<TARGET_FILE_DIR:UASM-Tool>/uniformmanagement.db
+            -DDST=${CMAKE_CURRENT_BINARY_DIR}/uniformmanagement.db
             -DSEED_SQL=${CMAKE_CURRENT_SOURCE_DIR}/seed_test_data.sql
             -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/StageSampleDatabase.cmake
         COMMENT "Populating sample database in build directory"

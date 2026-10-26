@@ -19,6 +19,14 @@ MainWindow::MainWindow(QWidget *parent)
     , m_scheduler(&m_db)
 {
     ui->setupUi(this);
+
+    // Ensure the Recent Changes sidebar is always embedded inside centralwidget on Windows/Linux
+    if (ui->recentChangesGroupBox) {
+        ui->recentChangesGroupBox->setParent(ui->centralwidget);
+        ui->recentChangesGroupBox->setWindowFlags(Qt::Widget);
+        ui->recentChangesGroupBox->setVisible(true);
+    }
+
     initializeDatabase();
 
     // Configure rotation defaults
@@ -75,8 +83,7 @@ void MainWindow::on_clearChangesBtn_clicked()
 void MainWindow::initializeDatabase()
 {
     if (!m_db.initializeDatabase()) {
-        QMessageBox::critical(this, "Database Error", 
-                            "Failed to initialize database: " + m_db.getLastError());
+        logRecentChange("Failed to initialize database: " + m_db.getLastError(), true);
     }
 }
 
@@ -573,7 +580,7 @@ void MainWindow::on_editEmployeeBtn_clicked()
 {
     int row = ui->employeesTable->currentRow();
     if (row < 0) {
-        QMessageBox::warning(this, "Warning", "Please select an employee to edit");
+        logRecentChange("Please select an employee in the table to edit.", true);
         return;
     }
     
@@ -607,7 +614,7 @@ void MainWindow::on_deleteEmployeeBtn_clicked()
 {
     int row = ui->employeesTable->currentRow();
     if (row < 0) {
-        QMessageBox::warning(this, "Warning", "Please select an employee to delete");
+        logRecentChange("Please select an employee in the table to delete.", true);
         return;
     }
     
@@ -651,7 +658,7 @@ void MainWindow::on_editUniformBtn_clicked()
 {
     int row = ui->uniformsTable->currentRow();
     if (row < 0) {
-        QMessageBox::warning(this, "Warning", "Please select a uniform to edit");
+        logRecentChange("Please select a uniform in the table to edit.", true);
         return;
     }
     
@@ -677,7 +684,7 @@ void MainWindow::on_deleteUniformBtn_clicked()
 {
     int row = ui->uniformsTable->currentRow();
     if (row < 0) {
-        QMessageBox::warning(this, "Warning", "Please select a uniform to delete");
+        logRecentChange("Please select a uniform in the table to delete.", true);
         return;
     }
     
@@ -724,7 +731,7 @@ void MainWindow::on_returnUniformBtn_clicked()
 {
     int row = ui->issuesTable->currentRow();
     if (row < 0) {
-        QMessageBox::warning(this, "Warning", "Please select an issue to return");
+        logRecentChange("Please select an issue in the table to return.", true);
         return;
     }
     
