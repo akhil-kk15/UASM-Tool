@@ -15,9 +15,9 @@ ReassignDialog::ReassignDialog(DatabaseManager* dbManager, QWidget *parent)
     for (const Employee& emp : employees) {
         QString games = emp.getGameKnowledge().isEmpty() ? "Standard" : emp.getGameKnowledge();
         ui->employeeCombo->addItem(
-            QString("[%1] %2 (Role: %3 | Team: %4 | Size: %5 | Games: %6)")
+            QString("[%1] %2 (Role: %3 | Team: %4 | Games: %5)")
                 .arg(emp.getId())
-                .arg(emp.getName(), emp.getRoleType(), emp.getDepartment(), emp.getUniformSize(), games),
+                .arg(emp.getName(), emp.getRoleType(), emp.getDepartment(), games),
             emp.getId()
         );
     }
@@ -32,9 +32,13 @@ ReassignDialog::ReassignDialog(DatabaseManager* dbManager, QWidget *parent)
         );
     }
 
+    ui->sizePoolCombo->setCurrentText("M");
+
     connect(ui->employeeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &ReassignDialog::onEmployeeChanged);
     connect(ui->targetTeamCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &ReassignDialog::onTargetTeamChanged);
+    connect(ui->sizePoolCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &ReassignDialog::onTargetTeamChanged);
 
     if (!employees.isEmpty()) {
@@ -61,9 +65,9 @@ void ReassignDialog::onEmployeeChanged(int index)
     Employee emp = m_dbManager->getEmployee(empId);
     QString games = emp.getGameKnowledge().isEmpty() ? "N/A" : emp.getGameKnowledge();
     ui->currentDetailsLabel->setText(
-        QString("<b>#%1 - %2</b> | Role: <b>%3</b> | Team: <b>%4</b> | Size: <b>%5</b><br>Game Knowledge: <b>%6</b>")
+        QString("<b>#%1 - %2</b> | Role: <b>%3</b> | Team: <b>%4</b><br>Game Knowledge: <b>%5</b>")
         .arg(emp.getId())
-        .arg(emp.getName(), emp.getRoleType(), emp.getDepartment(), emp.getUniformSize(), games)
+        .arg(emp.getName(), emp.getRoleType(), emp.getDepartment(), games)
     );
 
     updateStockStatus();
@@ -82,7 +86,6 @@ void ReassignDialog::updateStockStatus()
     if (empId <= 0 || targetTeamName.isEmpty()) return;
 
     Employee emp = m_dbManager->getEmployee(empId);
-    QString size = emp.getUniformSize().isEmpty() ? "M" : emp.getUniformSize();
     Team targetTeam = m_dbManager->getTeamByName(targetTeamName);
 
     // 1. Role compatibility check
@@ -113,18 +116,19 @@ void ReassignDialog::updateStockStatus()
 
     ui->reassignBtn->setEnabled(true);
 
-    // 3. Uniform stock check
-    int count = m_dbManager->getAvailableUniformCountForTeam(targetTeamName, targetTeam.getUniformType(), size);
+    // 3. GDPR-compliant Uniform Size Pool stock check
+    QString selectedSize = ui->sizePoolCombo->currentText().trimmed();
+    int count = m_dbManager->getAvailableUniformCountForTeam(targetTeamName, targetTeam.getUniformType(), selectedSize);
     if (count > 0) {
         ui->stockStatusLabel->setText(
-            QString("<font color='green'><b>Compatible Role &amp; Game Knowledge | Uniform Available (%1 in stock, Size %2)</b></font>")
-            .arg(count).arg(size)
+            QString("<font color='green'><b>Compatible Role &amp; Game Knowledge | Size %1 Pool Available (%2 left -> %3 after issue)</b></font>")
+            .arg(selectedSize).arg(count).arg(count - 1)
         );
     } else {
         ui->stockStatusLabel->setText(
-            QString("<font color='red'><b>Out of Stock in Size %1!</b></font><br>"
-                    "<i>System will automatically search and redirect to a compatible alternative team (matching role &amp; game knowledge) with available stock.</i>")
-            .arg(size)
+            QString("<font color='red'><b>Size %1 Pool Out of Stock for %2!</b></font><br>"
+                    "<i>System will automatically search and redirect to a compatible alternative team with Size %1 available.</i>")
+            .arg(selectedSize, targetTeam.getUniformType())
         );
     }
 }
@@ -134,6 +138,7 @@ void ReassignDialog::on_reassignBtn_clicked()
     int empId = ui->employeeCombo->currentData().toInt();
     QString targetTeam = ui->targetTeamCombo->currentData().toString();
     QString reason = ui->reasonEdit->text().trimmed();
+    QString selectedSizePool = ui->sizePoolCombo->currentText().trimmed();
 
     if (empId <= 0) {
         m_result.success = false;
@@ -149,7 +154,7 @@ void ReassignDialog::on_reassignBtn_clicked()
         return;
     }
 
-    m_result = m_scheduler.reassignEmployee(empId, targetTeam, reason);
+    m_result = m_scheduler.reassignEmployee(empId, targetTeam, reason, selectedSizePool);
     accept();
 }
 

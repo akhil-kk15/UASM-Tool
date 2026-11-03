@@ -63,13 +63,6 @@ void EmployeeDialog::setEmployee(const Employee& employee)
     ui->emailEdit->setText(employee.getEmail());
     ui->phoneEdit->setText(employee.getPhone());
 
-    int sizeIndex = ui->uniformSizeCombo->findText(employee.getUniformSize());
-    if (sizeIndex >= 0) {
-        ui->uniformSizeCombo->setCurrentIndex(sizeIndex);
-    } else {
-        ui->uniformSizeCombo->setCurrentText(employee.getUniformSize().isEmpty() ? "M" : employee.getUniformSize());
-    }
-
     QString role = employee.getRoleType();
     int roleIndex = ui->roleCombo->findText(role);
     if (roleIndex >= 0) {
@@ -111,7 +104,6 @@ void EmployeeDialog::on_okBtn_clicked()
     m_employee.setDesignation(ui->designationEdit->text().trimmed());
     m_employee.setEmail(ui->emailEdit->text().trimmed());
     m_employee.setPhone(ui->phoneEdit->text().trimmed());
-    m_employee.setUniformSize(ui->uniformSizeCombo->currentText());
     m_employee.setGameKnowledge(ui->gameKnowledgeEdit->text().trimmed());
     accept();
 }

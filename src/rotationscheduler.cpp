@@ -182,7 +182,8 @@ ShiftSchedule RotationScheduler::generate8HourSchedule(const Team& team,
 
 ReassignmentResult RotationScheduler::reassignEmployee(int employeeId,
                                                       const QString& requestedTargetTeam,
-                                                      const QString& reason)
+                                                      const QString& reason,
+                                                      const QString& requestedSizePool)
 {
     Q_UNUSED(reason);
     ReassignmentResult result;
@@ -203,7 +204,6 @@ ReassignmentResult RotationScheduler::reassignEmployee(int employeeId,
     }
 
     result.employeeName = emp.getName();
-    result.employeeSize = emp.getUniformSize().isEmpty() ? "M" : emp.getUniformSize();
     result.sourceTeam = emp.getDepartment();
 
     if (result.sourceTeam == requestedTargetTeam) {
@@ -238,17 +238,17 @@ ReassignmentResult RotationScheduler::reassignEmployee(int employeeId,
         return result;
     }
 
-    // 3. Check if target team is within the 7-person shift limit AND has uniform in employee size
+    // 3. Check if target team is within the 7-person shift limit AND has available stock in the requested size pool
     int currentTargetStaff = m_dbManager->getTeamMemberCount(targetTeam.getName());
     int maxShiftCap = targetTeam.getMaxStaff() > 0 ? qMin(targetTeam.getMaxStaff(), MAX_SHIFT_STAFF) : MAX_SHIFT_STAFF;
     bool targetUnderShiftCap = (currentTargetStaff < maxShiftCap);
 
     int availForRequested = m_dbManager->getAvailableUniformCountForTeam(
-        targetTeam.getName(), targetTeam.getUniformType(), result.employeeSize);
+        targetTeam.getName(), targetTeam.getUniformType(), requestedSizePool);
 
     if (targetUnderShiftCap && availForRequested > 0) {
         Uniform uni = m_dbManager->findAvailableUniformForTeam(
-            targetTeam.getName(), targetTeam.getUniformType(), result.employeeSize);
+            targetTeam.getName(), targetTeam.getUniformType(), requestedSizePool);
 
         if (m_dbManager->updateEmployeeTeam(employeeId, requestedTargetTeam)) {
             if (uni.getId() > 0) {
@@ -268,11 +268,11 @@ ReassignmentResult RotationScheduler::reassignEmployee(int employeeId,
             result.assignedTeam = requestedTargetTeam;
             result.requestedTeamHadUniform = true;
             result.fallbackUsed = false;
-            result.message = QString("[#%1] %2: %3 -> %4 (%5/%6 staff) | Uniform: %7 (Size %8) | Games: %9")
+            result.message = QString("[#%1] %2: %3 -> %4 (%5/%6 staff) | Uniform Issued: %7 (-1 pool stock) | Games: %8")
                              .arg(employeeId)
                              .arg(result.employeeName, result.sourceTeam, requestedTargetTeam)
                              .arg(currentTargetStaff + 1).arg(maxShiftCap)
-                             .arg(uni.getType(), result.employeeSize, emp.getGameKnowledge());
+                             .arg(uni.getType(), emp.getGameKnowledge());
             return result;
         } else {
             result.message = "Failed to update employee team in database: " + m_dbManager->getLastError();
@@ -280,7 +280,7 @@ ReassignmentResult RotationScheduler::reassignEmployee(int employeeId,
         }
     }
 
-    // 4. Target team either exceeded the 7-person shift limit OR had no uniform in employee size:
+    // 4. Target team either exceeded the 7-person shift limit OR had no available stock in the requested size pool:
     // Redirect employee to another compatible team based on their Game Knowledge and Role!
     result.requestedTeamHadUniform = (availForRequested > 0);
 
@@ -305,7 +305,7 @@ ReassignmentResult RotationScheduler::reassignEmployee(int employeeId,
         }
 
         int availCount = m_dbManager->getAvailableUniformCountForTeam(
-            candidate.getName(), candidate.getUniformType(), result.employeeSize);
+            candidate.getName(), candidate.getUniformType(), requestedSizePool);
 
         if (availCount > 0) {
             int score = 0;
@@ -326,7 +326,7 @@ ReassignmentResult RotationScheduler::reassignEmployee(int employeeId,
 
     if (fallbackTeam.getId() > 0) {
         Uniform fallbackUni = m_dbManager->findAvailableUniformForTeam(
-            fallbackTeam.getName(), fallbackTeam.getUniformType(), result.employeeSize);
+            fallbackTeam.getName(), fallbackTeam.getUniformType(), requestedSizePool);
 
         if (m_dbManager->updateEmployeeTeam(employeeId, fallbackTeam.getName())) {
             if (fallbackUni.getId() > 0) {
@@ -346,16 +346,16 @@ ReassignmentResult RotationScheduler::reassignEmployee(int employeeId,
             result.assignedTeam = fallbackTeam.getName();
             result.fallbackUsed = true;
             if (!targetUnderShiftCap) {
-                result.fallbackReason = QString("[#%1] %2: %3 -> %4 (%5 was at %6-staff shift limit; matched games: %7, Size: %8)")
+                result.fallbackReason = QString("[#%1] %2: %3 -> %4 (%5 was at %6-staff shift limit; matched games: %7, Uniform Issued: %8)")
                                         .arg(employeeId)
                                         .arg(result.employeeName, result.sourceTeam, fallbackTeam.getName(), requestedTargetTeam)
                                         .arg(maxShiftCap)
-                                        .arg(emp.getGameKnowledge(), result.employeeSize);
+                                        .arg(emp.getGameKnowledge(), fallbackUni.getType());
             } else {
-                result.fallbackReason = QString("[#%1] %2: %3 -> %4 (No size '%5' uniform in %6; redirected by game knowledge, Type: %7)")
+                result.fallbackReason = QString("[#%1] %2: %3 -> %4 (Requested size pool out of stock in %5; redirected by game knowledge, Uniform Issued: %6)")
                                         .arg(employeeId)
                                         .arg(result.employeeName, result.sourceTeam, fallbackTeam.getName(),
-                                             result.employeeSize, requestedTargetTeam, fallbackUni.getType());
+                                             requestedTargetTeam, fallbackUni.getType());
             }
             result.message = result.fallbackReason;
             return result;
@@ -367,12 +367,12 @@ ReassignmentResult RotationScheduler::reassignEmployee(int employeeId,
 
     result.success = false;
     if (!targetUnderShiftCap) {
-        result.message = QString("Cannot assign %1 to %2: Team is at the 7-person shift limit, and no other compatible team matching game knowledge (%3) has open slots and size '%4' uniforms.")
-                         .arg(result.employeeName, requestedTargetTeam, emp.getGameKnowledge(), result.employeeSize);
+        result.message = QString("Cannot assign %1 to %2: Team is at the 7-person shift limit, and no other compatible team matching game knowledge (%3) has open slots and uniform pool stock.")
+                         .arg(result.employeeName, requestedTargetTeam, emp.getGameKnowledge());
     } else {
-        result.message = QString("Cannot reassign %1 to %2: No uniform available in size '%3' for %2, "
-                                 "and no compatible alternative team matching game knowledge has available uniforms in this size!")
-                         .arg(result.employeeName, requestedTargetTeam, result.employeeSize);
+        result.message = QString("Cannot reassign %1 to %2: Requested uniform size pool is out of stock for %2, "
+                                 "and no compatible alternative team matching game knowledge has available stock!")
+                         .arg(result.employeeName, requestedTargetTeam);
     }
     return result;
 }
@@ -414,7 +414,6 @@ QList<ReassignmentResult> RotationScheduler::relocateOverflowStaff(const QString
 
             for (int idx = currentMembers.size() - 1; idx >= 0; --idx) {
                 const Employee& candEmp = currentMembers[idx];
-                QString empSize = candEmp.getUniformSize().isEmpty() ? "M" : candEmp.getUniformSize();
                 int tailBonus = (idx >= maxCap) ? 500 : 0;
 
                 for (const Team& candidate : allTeams) {
@@ -426,7 +425,7 @@ QList<ReassignmentResult> RotationScheduler::relocateOverflowStaff(const QString
                     if (count >= candMax) continue;
 
                     int availUni = m_dbManager->getAvailableUniformCountForTeam(
-                        candidate.getName(), candidate.getUniformType(), empSize);
+                        candidate.getName(), candidate.getUniformType());
                     if (availUni <= 0) continue;
 
                     int priority = tailBonus + (candMax - count) * 15;

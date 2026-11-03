@@ -7,6 +7,8 @@
 #include "employee.h"
 #include "uniform.h"
 
+class DatabaseManager;
+
 namespace Ui {
 class IssueDialog;
 }
@@ -21,9 +23,10 @@ public:
 
     UniformIssue getIssueData() const;
     void setEmployeeList(const QList<Employee>& employees);
-    void setUniformList(const QList<Uniform>& uniforms);
+    void setUniformList(const QList<Uniform>& uniforms, DatabaseManager* dbManager = nullptr);
 
 private slots:
+    void onEmployeeChanged(int index);
     void on_okBtn_clicked();
     void on_cancelBtn_clicked();
 
@@ -32,6 +35,7 @@ private:
     UniformIssue m_issue;
     QList<Employee> m_employees;
     QList<Uniform> m_uniforms;
+    DatabaseManager* m_dbManager = nullptr;
 };
 
 #endif // ISSUEDIALOG_H

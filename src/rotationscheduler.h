@@ -41,7 +41,6 @@ struct ReassignmentResult {
     bool success;
     int employeeId;
     QString employeeName;
-    QString employeeSize;
     QString sourceTeam;
     QString requestedTeam;
     QString assignedTeam;
@@ -76,10 +75,11 @@ public:
                                        int slotMinutes = 30,
                                        int numSlots = 20);
 
-    // Reassignment with uniform availability, 7-staff shift cap, and game knowledge checking
+    // Reassignment with uniform size pool availability, 7-staff shift cap, and game knowledge checking
     ReassignmentResult reassignEmployee(int employeeId,
                                         const QString& requestedTargetTeam,
-                                        const QString& reason = "Staffing adjustment");
+                                        const QString& reason = "Staffing adjustment",
+                                        const QString& requestedSizePool = "");
 
     // Automatically relocates any employees exceeding the 7-person shift limit to compatible teams
     QList<ReassignmentResult> relocateOverflowStaff(const QString& teamName = "");

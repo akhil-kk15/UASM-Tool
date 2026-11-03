@@ -52,11 +52,11 @@ int main(int argc, char* argv[])
     assert(db.getTeamByName("VIP Studio").isGameShowTeam());
     std::cout << "[PASS] Game Show Host team created & verified." << std::endl;
 
-    // 3. Verify Role & Game Knowledge Capability Helpers
-    Employee basicDealer(0, "Dave Basic", "Team Alpha", "Dealer", "L", "", "", "Dealer", "Blackjack, Roulette");
-    Employee multiDealer(0, "Mia Multi", "Team Echo", "Dealer", "L", "", "", "Dealer", "Blackjack, Roulette, Baccarat, Poker, Craps");
-    Employee hostEmp(0, "Holly Host", "Studio Live", "Host", "L", "", "", "Game Show Host", "Game Show");
-    Employee bothEmp(0, "Ben Both", "Team Alpha", "Dealer & Host", "L", "", "", "Both", "Blackjack, Roulette, Baccarat, Poker, Craps, Game Show");
+    // 3. Verify Role & Game Knowledge Capability Helpers (GDPR-compliant: no personal uniform size on Employee)
+    Employee basicDealer(0, "Dave Basic", "Team Alpha", "Dealer", "", "", "Dealer", "Blackjack, Roulette");
+    Employee multiDealer(0, "Mia Multi", "Team Echo", "Dealer", "", "", "Dealer", "Blackjack, Roulette, Baccarat, Poker, Craps");
+    Employee hostEmp(0, "Holly Host", "Studio Live", "Host", "", "", "Game Show Host", "Game Show");
+    Employee bothEmp(0, "Ben Both", "Team Alpha", "Dealer & Host", "", "", "Both", "Blackjack, Roulette, Baccarat, Poker, Craps, Game Show");
 
     assert(basicDealer.canDeal() && !basicDealer.canHostGameShow());
     assert(!hostEmp.canDeal() && hostEmp.canHostGameShow());
@@ -77,52 +77,54 @@ int main(int argc, char* argv[])
     assert(fetchedStudio.acceptsEmployee(bothEmp));
     std::cout << "[PASS] Employee and Team role + game knowledge compatibility verified." << std::endl;
 
-    // 4. Add uniforms to inventory
-    // Team Alpha uniform: 2 units in size 'L'
-    Uniform uniAlpha(0, "Team Alpha Vest", 2, "L", "Crimson Red", "Team Alpha Uniform", "Team Alpha");
+    // 4. Add GDPR-compliant Uniform Size Pools to inventory (anonymous size pools)
+    // Team Alpha uniform pools: Size S (2 units), Size L (3 units)
+    Uniform uniAlphaS(0, "Team Alpha Vest", 2, "S", "Crimson Red", "Team Alpha Uniform Pool (S)", "Team Alpha");
+    assert(db.addUniform(uniAlphaS));
+    Uniform uniAlpha(0, "Team Alpha Vest", 3, "L", "Crimson Red", "Team Alpha Uniform Pool (L)", "Team Alpha");
     assert(db.addUniform(uniAlpha));
 
-    // Team Bravo uniform: 0 units in size 'L' (out of stock in size L!)
-    Uniform uniBravo(0, "Team Bravo Vest", 0, "L", "Royal Blue", "Team Bravo Uniform", "Team Bravo");
+    // Team Bravo uniform pool: 0 units in size 'L' (out of stock in Size L pool!)
+    Uniform uniBravo(0, "Team Bravo Vest", 0, "L", "Royal Blue", "Team Bravo Uniform Pool (L)", "Team Bravo");
     assert(db.addUniform(uniBravo));
 
-    // Team Charlie uniform: 5 units in size 'L'
-    Uniform uniCharlie(0, "Team Charlie Vest", 5, "L", "Emerald Green", "Team Charlie Uniform", "Team Charlie");
+    // Team Charlie uniform pool: 5 units in size 'L'
+    Uniform uniCharlie(0, "Team Charlie Vest", 5, "L", "Emerald Green", "Team Charlie Uniform Pool (L)", "Team Charlie");
     assert(db.addUniform(uniCharlie));
 
-    // Team Echo uniform: 5 units in size 'L'
-    Uniform uniEcho(0, "Team Echo Vest", 5, "L", "Charcoal Grey", "Team Echo Uniform", "Team Echo");
+    // Team Echo uniform pool: 5 units in size 'L'
+    Uniform uniEcho(0, "Team Echo Vest", 5, "L", "Charcoal Grey", "Team Echo Uniform Pool (L)", "Team Echo");
     assert(db.addUniform(uniEcho));
 
-    // Studio Live uniform: 5 units in size 'L'
-    Uniform uniStudio(0, "Studio Live Suit", 5, "L", "Gold", "Studio Live Uniform", "Studio Live");
+    // Studio Live uniform pool: 5 units in size 'L'
+    Uniform uniStudio(0, "Studio Live Suit", 5, "L", "Gold", "Studio Live Uniform Pool (L)", "Studio Live");
     assert(db.addUniform(uniStudio));
 
-    std::cout << "[PASS] Test uniforms added to inventory." << std::endl;
+    std::cout << "[PASS] GDPR-compliant Uniform Size Pools added to inventory." << std::endl;
 
     // 5. Add employees
     // 8 employees to Team Alpha (exceeds 7-person shift limit: 7 with basic Blackjack, Roulette and 8th with Baccarat too)
     for (int i = 1; i <= 7; ++i) {
-        Employee e(0, QString("Emp_Alpha_%1").arg(i), "Team Alpha", "Dealer", "L", "", "", "Dealer", "Blackjack, Roulette");
+        Employee e(0, QString("Emp_Alpha_%1").arg(i), "Team Alpha", "Dealer", "", "", "Dealer", "Blackjack, Roulette");
         assert(db.addEmployee(e));
     }
-    Employee overflowBaccaratDealer(0, "Emp_Alpha_8_Baccarat", "Team Alpha", "Dealer", "L", "", "", "Dealer", "Blackjack, Roulette, Baccarat");
+    Employee overflowBaccaratDealer(0, "Emp_Alpha_8_Baccarat", "Team Alpha", "Dealer", "", "", "Dealer", "Blackjack, Roulette, Baccarat");
     assert(db.addEmployee(overflowBaccaratDealer));
 
     // 3 employees to Team Bravo (understaffed, role = Dealer)
     for (int i = 1; i <= 3; ++i) {
-        Employee e(0, QString("Emp_Bravo_%1").arg(i), "Team Bravo", "Dealer", "L", "", "", "Dealer", "Blackjack, Roulette");
+        Employee e(0, QString("Emp_Bravo_%1").arg(i), "Team Bravo", "Dealer", "", "", "Dealer", "Blackjack, Roulette");
         assert(db.addEmployee(e));
     }
 
     // 3 employees to Team Charlie (understaffed, role = Dealer)
     for (int i = 1; i <= 3; ++i) {
-        Employee e(0, QString("Emp_Charlie_%1").arg(i), "Team Charlie", "Dealer", "L", "", "", "Dealer", "Blackjack, Roulette");
+        Employee e(0, QString("Emp_Charlie_%1").arg(i), "Team Charlie", "Dealer", "", "", "Dealer", "Blackjack, Roulette");
         assert(db.addEmployee(e));
     }
 
     // 1 host to Studio Live
-    Employee host1(0, "Host_1", "Studio Live", "Host", "L", "", "", "Game Show Host", "Game Show");
+    Employee host1(0, "Host_1", "Studio Live", "Host", "", "", "Game Show Host", "Game Show");
     assert(db.addEmployee(host1));
 
     RotationScheduler scheduler(&db);
@@ -140,7 +142,23 @@ int main(int argc, char* argv[])
     assert(!alphaEmps.isEmpty());
     Employee excessDealer = alphaEmps.last();
     assert(excessDealer.getId() >= 10000 && excessDealer.getId() <= 99999 && "Employee ID must be a 5-digit integer");
-    std::cout << "[PASS] 5-digit Employee ID verified (e.g. #" << excessDealer.getId() << ")." << std::endl;
+    // 7b. Verify issuing a uniform of a specific size (Size L, uniformId = 2) decrements that Size L pool by 1 (uniform - 1),
+    // increments the employee's Issued Uniforms counter by +1, and does NOT record which size was taken on the employee's issue record!
+    int alphaSizeLPoolId = 2; // Team Alpha Vest, Size L
+    int sizeLAvailBefore = db.getAvailableStockForUniform(alphaSizeLPoolId);
+    int empIssuedBefore = db.getIssueHistory(excessDealer.getId()).size();
+
+    UniformIssue sizeLIssue(0, excessDealer.getId(), alphaSizeLPoolId, 1, QDate::currentDate(), "Issued");
+    assert(db.issueUniform(sizeLIssue) && "Issuing uniform from Size L pool must succeed");
+
+    int sizeLAvailAfter = db.getAvailableStockForUniform(alphaSizeLPoolId);
+    QList<UniformIssue> empIssuesAfter = db.getIssueHistory(excessDealer.getId());
+    assert(sizeLAvailAfter == sizeLAvailBefore - 1 && "Size L pool available quantity must decrease by 1 (uniform - 1)");
+    assert(empIssuesAfter.size() == empIssuedBefore + 1 && "Employee Issued Uniforms counter must increase by 1");
+    assert(empIssuesAfter.last().getUniformId() != alphaSizeLPoolId && "Employee issue record must use canonical team uniform ID so size taken is not exposed");
+    std::cout << "[PASS] GDPR Size Pool verified: Size L pool stock changed (" << sizeLAvailBefore << " -> " << sizeLAvailAfter
+              << "), employee Issued Uniforms counter incremented (" << empIssuedBefore << " -> " << empIssuesAfter.size()
+              << ") without recording which size was taken." << std::endl;
 
     ReassignmentResult rejResult = scheduler.reassignEmployee(excessDealer.getId(), "Studio Live", "Test host move");
     assert(!rejResult.success && "Dealer must not be accepted into Game Show Host team");
@@ -170,7 +188,7 @@ int main(int argc, char* argv[])
     std::cout << "[PASS] Fallback role & game knowledge filtering verified: Dealer redirected to Team Charlie." << std::endl;
 
     // 11. Test Employee with role "Both" and all games can be assigned to Game Show Host team
-    Employee flexEmp(0, "Flex Dealer-Host", "Team Alpha", "Flex", "L", "", "", "Both",
+    Employee flexEmp(0, "Flex Dealer-Host", "Team Alpha", "Flex", "", "", "Both",
                      "Blackjack, Roulette, Baccarat, Poker, Craps, Game Show");
     assert(db.addEmployee(flexEmp));
     QList<Employee> alphaEmpsAfter = db.getEmployeesByTeam("Team Alpha");
@@ -200,7 +218,7 @@ int main(int argc, char* argv[])
     Team cTeam = db.getTeamByName("Team Charlie");
     while (db.getTeamMemberCount("Team Charlie") < 7) {
         int idx = db.getTeamMemberCount("Team Charlie") + 1;
-        Employee ce(0, QString("Emp_Charlie_Extra_%1").arg(idx), "Team Charlie", "Dealer", "L", "", "", "Dealer", "Blackjack, Roulette");
+        Employee ce(0, QString("Emp_Charlie_Extra_%1").arg(idx), "Team Charlie", "Dealer", "", "", "Dealer", "Blackjack, Roulette");
         db.addEmployee(ce);
     }
     QList<Employee> charlieMembers = db.getEmployeesByTeam("Team Charlie");

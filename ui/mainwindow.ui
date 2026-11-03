@@ -92,7 +92,7 @@
           <item>
            <widget class="QTableWidget" name="employeesTable">
             <property name="columnCount">
-             <number>8</number>
+             <number>7</number>
             </property>
             <attribute name="horizontalHeaderVisible">
              <bool>true</bool>
@@ -128,11 +128,6 @@
             <column>
              <property name="text">
               <string>Game Knowledge</string>
-             </property>
-            </column>
-            <column>
-             <property name="text">
-              <string>Uniform Size</string>
              </property>
             </column>
             <column>
@@ -225,7 +220,7 @@
             </column>
             <column>
              <property name="text">
-              <string>Extra Available</string>
+              <string>Available in Size Pool</string>
              </property>
             </column>
             <column>
@@ -402,7 +397,7 @@
           <item>
            <widget class="QTableWidget" name="teamMembersTable">
             <property name="columnCount">
-             <number>6</number>
+             <number>5</number>
             </property>
             <attribute name="horizontalHeaderVisible">
              <bool>true</bool>
@@ -414,7 +409,6 @@
             <column><property name="text"><string>Name</string></property></column>
             <column><property name="text"><string>Role Type</string></property></column>
             <column><property name="text"><string>Game Knowledge</string></property></column>
-            <column><property name="text"><string>Uniform Size</string></property></column>
             <column><property name="text"><string>Issued Uniforms</string></property></column>
            </widget>
           </item>

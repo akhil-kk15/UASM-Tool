@@ -90,9 +90,9 @@ void MainWindow::initializeDatabase()
 void MainWindow::loadEmployeesTable()
 {
     ui->employeesTable->setRowCount(0);
-    ui->employeesTable->setColumnCount(8);
+    ui->employeesTable->setColumnCount(7);
     QStringList headers;
-    headers << "ID" << "Name" << "Role Type" << "Designation" << "Team" << "Game Knowledge" << "Uniform Size" << "Issued Uniforms";
+    headers << "ID" << "Name" << "Role Type" << "Designation" << "Team" << "Game Knowledge" << "Issued Uniforms";
     ui->employeesTable->setHorizontalHeaderLabels(headers);
     ui->employeesTable->horizontalHeader()->setVisible(true);
     ui->employeesTable->horizontalHeader()->setStretchLastSection(true);
@@ -107,7 +107,6 @@ void MainWindow::loadEmployeesTable()
         ui->employeesTable->setItem(i, 3, new QTableWidgetItem(employees[i].getDesignation()));
         ui->employeesTable->setItem(i, 4, new QTableWidgetItem(employees[i].getDepartment()));
         ui->employeesTable->setItem(i, 5, new QTableWidgetItem(employees[i].getGameKnowledge()));
-        ui->employeesTable->setItem(i, 6, new QTableWidgetItem(employees[i].getUniformSize()));
         
         // Issued uniforms count
         QList<UniformIssue> issues = m_db.getIssueHistory(employees[i].getId());
@@ -117,7 +116,7 @@ void MainWindow::loadEmployeesTable()
                 issuedCount += issue.getQuantity();
             }
         }
-        ui->employeesTable->setItem(i, 7, new QTableWidgetItem(QString::number(issuedCount)));
+        ui->employeesTable->setItem(i, 6, new QTableWidgetItem(QString::number(issuedCount)));
     }
     ui->employeesTable->resizeColumnsToContents();
 }
@@ -127,7 +126,7 @@ void MainWindow::loadUniformsTable()
     ui->uniformsTable->setRowCount(0);
     ui->uniformsTable->setColumnCount(8);
     QStringList headers;
-    headers << "ID" << "Type" << "Team / Dept" << "Size" << "Total Stock" << "Extra Available" << "Color" << "Description";
+    headers << "ID" << "Type" << "Team / Dept" << "Size" << "Total Stock" << "Available in Size Pool" << "Color" << "Description";
     ui->uniformsTable->setHorizontalHeaderLabels(headers);
     ui->uniformsTable->horizontalHeader()->setVisible(true);
     ui->uniformsTable->horizontalHeader()->setStretchLastSection(true);
@@ -233,9 +232,9 @@ void MainWindow::loadTeamsTable()
 void MainWindow::loadTeamMembersTable(const QString& teamName)
 {
     ui->teamMembersTable->setRowCount(0);
-    ui->teamMembersTable->setColumnCount(6);
+    ui->teamMembersTable->setColumnCount(5);
     QStringList headers;
-    headers << "ID" << "Name" << "Role Type" << "Game Knowledge" << "Uniform Size" << "Issued Uniforms";
+    headers << "ID" << "Name" << "Role Type" << "Game Knowledge" << "Issued Uniforms";
     ui->teamMembersTable->setHorizontalHeaderLabels(headers);
     ui->teamMembersTable->horizontalHeader()->setVisible(true);
     ui->teamMembersTable->horizontalHeader()->setStretchLastSection(true);
@@ -247,14 +246,13 @@ void MainWindow::loadTeamMembersTable(const QString& teamName)
         ui->teamMembersTable->setItem(i, 1, new QTableWidgetItem(members[i].getName()));
         ui->teamMembersTable->setItem(i, 2, new QTableWidgetItem(members[i].getRoleType()));
         ui->teamMembersTable->setItem(i, 3, new QTableWidgetItem(members[i].getGameKnowledge()));
-        ui->teamMembersTable->setItem(i, 4, new QTableWidgetItem(members[i].getUniformSize()));
 
         QList<UniformIssue> issues = m_db.getIssueHistory(members[i].getId());
         int count = 0;
         for (const auto& issue : issues) {
             if (issue.getStatus() == "Issued") count += issue.getQuantity();
         }
-        ui->teamMembersTable->setItem(i, 5, new QTableWidgetItem(QString::number(count)));
+        ui->teamMembersTable->setItem(i, 4, new QTableWidgetItem(QString::number(count)));
     }
     ui->teamMembersTable->resizeColumnsToContents();
 }
@@ -645,7 +643,7 @@ void MainWindow::on_addUniformBtn_clicked()
         Uniform uniform = dialog.getUniform();
         if (m_db.addUniform(uniform)) {
             loadUniformsTable();
-            logRecentChange(QString("Added uniform '%1' (Team: %2, Size: %3, Qty: %4)")
+            logRecentChange(QString("Added uniform size pool '%1' (Team: %2, Size: %3, Qty: %4)")
                             .arg(uniform.getType(), uniform.getTeam(), uniform.getSize())
                             .arg(uniform.getQuantity()));
         } else {
@@ -672,7 +670,7 @@ void MainWindow::on_editUniformBtn_clicked()
         uniform.setId(uniformId);
         if (m_db.updateUniform(uniform)) {
             loadUniformsTable();
-            logRecentChange(QString("Updated uniform '%1' (Size: %2, Qty: %3)")
+            logRecentChange(QString("Updated uniform size pool '%1' (Size: %2, Qty: %3)")
                             .arg(uniform.getType(), uniform.getSize()).arg(uniform.getQuantity()));
         } else {
             logRecentChange("Failed to update uniform: " + m_db.getLastError(), true);
@@ -709,7 +707,7 @@ void MainWindow::on_issueUniformBtn_clicked()
 {
     IssueDialog dialog(this);
     dialog.setEmployeeList(m_db.getAllEmployees());
-    dialog.setUniformList(m_db.getAllUniforms());
+    dialog.setUniformList(m_db.getAllUniforms(), &m_db);
     
     if (dialog.exec() == QDialog::Accepted) {
         UniformIssue issue = dialog.getIssueData();
@@ -717,10 +715,19 @@ void MainWindow::on_issueUniformBtn_clicked()
             loadIssuesTable();
             loadUniformsTable();
             loadEmployeesTable();
+            loadTeamsTable();
             Employee emp = m_db.getEmployee(issue.getEmployeeId());
             Uniform uni = m_db.getUniform(issue.getUniformId());
-            logRecentChange(QString("Issued '%1' (Size %2) to [#%3] %4")
-                            .arg(uni.getType(), uni.getSize()).arg(emp.getId()).arg(emp.getName()));
+            int totalIssuedForEmp = 0;
+            for (const UniformIssue& h : m_db.getIssueHistory(emp.getId())) {
+                if (h.getStatus() == "Issued") totalIssuedForEmp += h.getQuantity();
+            }
+            logRecentChange(QString("Issued %1x '%2' to [#%3] %4 (Issued Uniforms Counter: %5 | Size Pool Stock -%1)")
+                            .arg(issue.getQuantity())
+                            .arg(uni.getType())
+                            .arg(emp.getId())
+                            .arg(emp.getName())
+                            .arg(totalIssuedForEmp));
         } else {
             logRecentChange("Failed to issue uniform: " + m_db.getLastError(), true);
         }
@@ -742,7 +749,8 @@ void MainWindow::on_returnUniformBtn_clicked()
         loadIssuesTable();
         loadUniformsTable();
         loadEmployeesTable();
-        logRecentChange(QString("Returned uniform '%1' from %2").arg(uniType, empLabel));
+        loadTeamsTable();
+        logRecentChange(QString("Returned uniform '%1' from %2 (Size Pool Stock +1)").arg(uniType, empLabel));
     } else {
         logRecentChange("Failed to return uniform: " + m_db.getLastError(), true);
     }

@@ -44,11 +44,11 @@ public:
     Uniform getUniform(int uniformId);
     QList<Uniform> getAllUniforms();
 
-    // Uniform availability & stock calculations
+    // Uniform availability & stock calculations (GDPR-compliant anonymous size pools)
     int getIssuedUniformCount(int uniformId);
     int getAvailableStockForUniform(int uniformId);
-    int getAvailableUniformCountForTeam(const QString& teamName, const QString& uniformType, const QString& size);
-    Uniform findAvailableUniformForTeam(const QString& teamName, const QString& uniformType, const QString& size);
+    int getAvailableUniformCountForTeam(const QString& teamName, const QString& uniformType, const QString& size = "");
+    Uniform findAvailableUniformForTeam(const QString& teamName, const QString& uniformType, const QString& size = "");
 
     // Uniform Issue operations
     bool issueUniform(const UniformIssue& issue);

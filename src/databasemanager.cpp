@@ -101,8 +101,12 @@ bool DatabaseManager::initializeDatabase(const QString& dbPath)
         if (checkSeedQuery.next() && checkSeedQuery.value(0).toString() == QStringLiteral("Blackjack, Roulette")) {
             outdatedSeed = true;
         }
+        QSqlQuery checkIssuedCol("SELECT SUM(COALESCE(issued_count, 0)) FROM uniforms");
+        if (!checkIssuedCol.next() || checkIssuedCol.value(0).toInt() == 0) {
+            outdatedSeed = true;
+        }
 
-        if (uniformCount == 0 || teamCount < 15 || (minEmpId > 0 && minEmpId < 10000) || outdatedSeed) {
+        if (uniformCount < 60 || teamCount < 15 || (minEmpId > 0 && minEmpId < 10000) || outdatedSeed) {
             const QString appDir = QCoreApplication::applicationDirPath();
             const QStringList sqlCandidates = {
                 QDir::current().filePath(QStringLiteral("seed_test_data.sql")),
@@ -154,13 +158,12 @@ bool DatabaseManager::createTables()
 {
     QSqlQuery query;
 
-    // Create Employees table
+    // Create Employees table (GDPR-compliant: no personal uniform_size stored)
     if (!query.exec("CREATE TABLE IF NOT EXISTS employees ("
                     "id INTEGER PRIMARY KEY AUTOINCREMENT,"
                     "name TEXT NOT NULL,"
                     "department TEXT,"
                     "designation TEXT,"
-                    "uniform_size TEXT DEFAULT 'M',"
                     "email TEXT,"
                     "phone TEXT,"
                     "role_type TEXT DEFAULT 'Dealer',"
@@ -170,12 +173,13 @@ bool DatabaseManager::createTables()
         return false;
     }
 
-    // Create Uniforms table
+    // Create Uniforms table (GDPR-compliant anonymous size pools: tracks issued_count per size pool without linking size to employee)
     if (!query.exec("CREATE TABLE IF NOT EXISTS uniforms ("
                     "id INTEGER PRIMARY KEY AUTOINCREMENT,"
                     "type TEXT NOT NULL,"
                     "quantity INTEGER,"
                     "size TEXT,"
+                    "issued_count INTEGER DEFAULT 0,"
                     "color TEXT,"
                     "description TEXT,"
                     "team TEXT DEFAULT ''"
@@ -238,14 +242,17 @@ bool DatabaseManager::upgradeTablesIfNeeded()
     QSqlQuery query;
     // Safely check and add columns if upgrading from old schema
     query.exec("ALTER TABLE employees ADD COLUMN designation TEXT;");
-    query.exec("ALTER TABLE employees ADD COLUMN uniform_size TEXT DEFAULT 'M';");
     query.exec("ALTER TABLE employees ADD COLUMN email TEXT;");
     query.exec("ALTER TABLE employees ADD COLUMN phone TEXT;");
     query.exec("ALTER TABLE employees ADD COLUMN role_type TEXT DEFAULT 'Dealer';");
     query.exec("ALTER TABLE employees ADD COLUMN game_knowledge TEXT DEFAULT '';");
+    query.exec("ALTER TABLE uniforms ADD COLUMN size TEXT DEFAULT 'M';");
+    query.exec("ALTER TABLE uniforms ADD COLUMN issued_count INTEGER DEFAULT 0;");
     query.exec("ALTER TABLE uniforms ADD COLUMN team TEXT DEFAULT '';");
     query.exec("ALTER TABLE teams ADD COLUMN team_type TEXT DEFAULT 'Standard';");
     query.exec("ALTER TABLE teams ADD COLUMN table_games TEXT DEFAULT 'Blackjack, Blackjack, Blackjack, Blackjack';");
+    // GDPR compliance: remove any legacy personal uniform_size column from employees
+    query.exec("ALTER TABLE employees DROP COLUMN uniform_size;");
     return true;
 }
 
@@ -286,13 +293,12 @@ bool DatabaseManager::addEmployee(const Employee& employee)
     }
 
     QSqlQuery query;
-    query.prepare("INSERT INTO employees (id, name, department, designation, uniform_size, email, phone, role_type, game_knowledge) "
-                  "VALUES (:id, :name, :department, :designation, :uniform_size, :email, :phone, :role_type, :game_knowledge)");
+    query.prepare("INSERT INTO employees (id, name, department, designation, email, phone, role_type, game_knowledge) "
+                  "VALUES (:id, :name, :department, :designation, :email, :phone, :role_type, :game_knowledge)");
     query.bindValue(":id", nextId);
     query.bindValue(":name", employee.getName());
     query.bindValue(":department", employee.getDepartment());
     query.bindValue(":designation", employee.getDesignation());
-    query.bindValue(":uniform_size", employee.getUniformSize().isEmpty() ? "M" : employee.getUniformSize());
     query.bindValue(":email", employee.getEmail());
     query.bindValue(":phone", employee.getPhone());
     query.bindValue(":role_type", employee.getRoleType().isEmpty() ? "Dealer" : employee.getRoleType());
@@ -309,12 +315,11 @@ bool DatabaseManager::updateEmployee(const Employee& employee)
 {
     QSqlQuery query;
     query.prepare("UPDATE employees SET name=:name, department=:department, designation=:designation, "
-                  "uniform_size=:uniform_size, email=:email, phone=:phone, role_type=:role_type, "
+                  "email=:email, phone=:phone, role_type=:role_type, "
                   "game_knowledge=:game_knowledge WHERE id=:id");
     query.bindValue(":name", employee.getName());
     query.bindValue(":department", employee.getDepartment());
     query.bindValue(":designation", employee.getDesignation());
-    query.bindValue(":uniform_size", employee.getUniformSize().isEmpty() ? "M" : employee.getUniformSize());
     query.bindValue(":email", employee.getEmail());
     query.bindValue(":phone", employee.getPhone());
     query.bindValue(":role_type", employee.getRoleType().isEmpty() ? "Dealer" : employee.getRoleType());
@@ -367,7 +372,6 @@ Employee DatabaseManager::getEmployee(int employeeId)
         employee.setName(query.value("name").toString());
         employee.setDepartment(query.value("department").toString());
         employee.setDesignation(query.value("designation").toString());
-        employee.setUniformSize(query.value("uniform_size").toString());
         employee.setEmail(query.value("email").toString());
         employee.setPhone(query.value("phone").toString());
         QString role = query.value("role_type").toString();
@@ -390,7 +394,6 @@ QList<Employee> DatabaseManager::getAllEmployees()
         employee.setName(query.value("name").toString());
         employee.setDepartment(query.value("department").toString());
         employee.setDesignation(query.value("designation").toString());
-        employee.setUniformSize(query.value("uniform_size").toString());
         employee.setEmail(query.value("email").toString());
         employee.setPhone(query.value("phone").toString());
         QString role = query.value("role_type").toString();
@@ -416,7 +419,6 @@ QList<Employee> DatabaseManager::getEmployeesByTeam(const QString& teamName)
             employee.setName(query.value("name").toString());
             employee.setDepartment(query.value("department").toString());
             employee.setDesignation(query.value("designation").toString());
-            employee.setUniformSize(query.value("uniform_size").toString());
             employee.setEmail(query.value("email").toString());
             employee.setPhone(query.value("phone").toString());
             QString role = query.value("role_type").toString();
@@ -565,11 +567,11 @@ int DatabaseManager::getTeamMemberCount(const QString& teamName)
 bool DatabaseManager::addUniform(const Uniform& uniform)
 {
     QSqlQuery query;
-    query.prepare("INSERT INTO uniforms (type, quantity, size, color, description, team) "
-                  "VALUES (:type, :quantity, :size, :color, :description, :team)");
+    query.prepare("INSERT INTO uniforms (type, quantity, size, issued_count, color, description, team) "
+                  "VALUES (:type, :quantity, :size, 0, :color, :description, :team)");
     query.bindValue(":type", uniform.getType());
     query.bindValue(":quantity", uniform.getQuantity());
-    query.bindValue(":size", uniform.getSize());
+    query.bindValue(":size", uniform.getSize().isEmpty() ? "M" : uniform.getSize());
     query.bindValue(":color", uniform.getColor());
     query.bindValue(":description", uniform.getDescription());
     query.bindValue(":team", uniform.getTeam());
@@ -588,7 +590,7 @@ bool DatabaseManager::updateUniform(const Uniform& uniform)
                   "color=:color, description=:description, team=:team WHERE id=:id");
     query.bindValue(":type", uniform.getType());
     query.bindValue(":quantity", uniform.getQuantity());
-    query.bindValue(":size", uniform.getSize());
+    query.bindValue(":size", uniform.getSize().isEmpty() ? "M" : uniform.getSize());
     query.bindValue(":color", uniform.getColor());
     query.bindValue(":description", uniform.getDescription());
     query.bindValue(":team", uniform.getTeam());
@@ -657,7 +659,7 @@ QList<Uniform> DatabaseManager::getAllUniforms()
 int DatabaseManager::getIssuedUniformCount(int uniformId)
 {
     QSqlQuery query;
-    query.prepare("SELECT SUM(quantity) FROM uniform_issues WHERE uniform_id=:uid AND status='Issued'");
+    query.prepare("SELECT COALESCE(issued_count, 0) FROM uniforms WHERE id=:uid");
     query.bindValue(":uid", uniformId);
     if (query.exec() && query.next()) {
         return query.value(0).toInt();
@@ -677,10 +679,16 @@ int DatabaseManager::getAvailableStockForUniform(int uniformId)
 int DatabaseManager::getAvailableUniformCountForTeam(const QString& teamName, const QString& uniformType, const QString& size)
 {
     QSqlQuery query;
-    query.prepare("SELECT id, quantity FROM uniforms WHERE (team=:team OR type=:type OR team='' OR team='All') AND size=:size");
-    query.bindValue(":team", teamName);
-    query.bindValue(":type", uniformType);
-    query.bindValue(":size", size);
+    if (!size.trimmed().isEmpty()) {
+        query.prepare("SELECT id, quantity FROM uniforms WHERE (team=:team OR type=:type OR team='' OR team='All') AND size=:size");
+        query.bindValue(":team", teamName);
+        query.bindValue(":type", uniformType);
+        query.bindValue(":size", size.trimmed());
+    } else {
+        query.prepare("SELECT id, quantity FROM uniforms WHERE (team=:team OR type=:type OR team='' OR team='All')");
+        query.bindValue(":team", teamName);
+        query.bindValue(":type", uniformType);
+    }
 
     int totalAvailable = 0;
     if (query.exec()) {
@@ -700,42 +708,89 @@ int DatabaseManager::getAvailableUniformCountForTeam(const QString& teamName, co
 Uniform DatabaseManager::findAvailableUniformForTeam(const QString& teamName, const QString& uniformType, const QString& size)
 {
     QSqlQuery query;
-    query.prepare("SELECT id, type, quantity, size, color, description, team FROM uniforms "
-                  "WHERE (team=:team OR type=:type OR team='' OR team='All') AND size=:size");
-    query.bindValue(":team", teamName);
-    query.bindValue(":type", uniformType);
-    query.bindValue(":size", size);
+    if (!size.trimmed().isEmpty()) {
+        query.prepare("SELECT id, type, quantity, size, color, description, team FROM uniforms "
+                      "WHERE (team=:team OR type=:type OR team='' OR team='All') AND size=:size");
+        query.bindValue(":team", teamName);
+        query.bindValue(":type", uniformType);
+        query.bindValue(":size", size.trimmed());
+    } else {
+        query.prepare("SELECT id, type, quantity, size, color, description, team FROM uniforms "
+                      "WHERE (team=:team OR type=:type OR team='' OR team='All')");
+        query.bindValue(":team", teamName);
+        query.bindValue(":type", uniformType);
+    }
 
+    Uniform bestUniform;
+    int bestAvail = 0;
     if (query.exec()) {
         while (query.next()) {
             int uid = query.value("id").toInt();
             int total = query.value("quantity").toInt();
             int issued = getIssuedUniformCount(uid);
-            if (total - issued > 0) {
-                Uniform u;
-                u.setId(uid);
-                u.setType(query.value("type").toString());
-                u.setQuantity(total);
-                u.setSize(query.value("size").toString());
-                u.setColor(query.value("color").toString());
-                u.setDescription(query.value("description").toString());
-                u.setTeam(query.value("team").toString());
-                return u;
+            int avail = total - issued;
+            if (avail > bestAvail) {
+                bestAvail = avail;
+                bestUniform.setId(uid);
+                bestUniform.setType(query.value("type").toString());
+                bestUniform.setQuantity(total);
+                bestUniform.setSize(query.value("size").toString());
+                bestUniform.setColor(query.value("color").toString());
+                bestUniform.setDescription(query.value("description").toString());
+                bestUniform.setTeam(query.value("team").toString());
             }
         }
     }
-    return Uniform();
+    return bestUniform;
 }
 
 // Uniform Issue operations
 bool DatabaseManager::issueUniform(const UniformIssue& issue)
 {
+    int selectedSizePoolId = issue.getUniformId();
+    int qty = issue.getQuantity() > 0 ? issue.getQuantity() : 1;
+
+    Uniform sizePool = getUniform(selectedSizePoolId);
+    if (sizePool.getId() <= 0) {
+        m_lastError = "Selected uniform size pool does not exist.";
+        return false;
+    }
+
+    int avail = getAvailableStockForUniform(selectedSizePoolId);
+    if (avail < qty) {
+        m_lastError = QString("Not enough stock in '%1' (Size %2 pool): %3 available, %4 requested.")
+                      .arg(sizePool.getType(), sizePool.getSize()).arg(avail).arg(qty);
+        return false;
+    }
+
+    // 1. Decrement available quantity in that specific size pool (issued_count + qty => available - qty)
+    QSqlQuery poolUpdate;
+    poolUpdate.prepare("UPDATE uniforms SET issued_count = COALESCE(issued_count, 0) + :qty WHERE id = :id");
+    poolUpdate.bindValue(":qty", qty);
+    poolUpdate.bindValue(":id", selectedSizePoolId);
+    if (!poolUpdate.exec()) {
+        m_lastError = poolUpdate.lastError().text();
+        return false;
+    }
+
+    // 2. GDPR compliance: record the employee's uniform issue against the canonical team uniform type ID
+    // (never storing which size pool the employee took in uniform_issues)
+    int canonicalUniformId = selectedSizePoolId;
+    QSqlQuery canonQuery;
+    canonQuery.prepare("SELECT COALESCE(MIN(id), :fallbackId) FROM uniforms WHERE type = :type AND team = :team");
+    canonQuery.bindValue(":fallbackId", selectedSizePoolId);
+    canonQuery.bindValue(":type", sizePool.getType());
+    canonQuery.bindValue(":team", sizePool.getTeam());
+    if (canonQuery.exec() && canonQuery.next()) {
+        canonicalUniformId = canonQuery.value(0).toInt();
+    }
+
     QSqlQuery query;
     query.prepare("INSERT INTO uniform_issues (employee_id, uniform_id, quantity, issue_date, status) "
                   "VALUES (:employee_id, :uniform_id, :quantity, :issue_date, :status)");
     query.bindValue(":employee_id", issue.getEmployeeId());
-    query.bindValue(":uniform_id", issue.getUniformId());
-    query.bindValue(":quantity", issue.getQuantity());
+    query.bindValue(":uniform_id", canonicalUniformId);
+    query.bindValue(":quantity", qty);
     query.bindValue(":issue_date", issue.getIssueDate());
     query.bindValue(":status", issue.getStatus());
 
@@ -748,6 +803,16 @@ bool DatabaseManager::issueUniform(const UniformIssue& issue)
 
 bool DatabaseManager::returnUniform(int issueId, const QString& returnDate)
 {
+    int uniformId = 0;
+    int qty = 1;
+    QSqlQuery findIssue;
+    findIssue.prepare("SELECT uniform_id, quantity FROM uniform_issues WHERE id=:id AND status='Issued'");
+    findIssue.bindValue(":id", issueId);
+    if (findIssue.exec() && findIssue.next()) {
+        uniformId = findIssue.value(0).toInt();
+        qty = findIssue.value(1).toInt();
+    }
+
     QSqlQuery query;
     query.prepare("UPDATE uniform_issues SET return_date=:return_date, status='Returned' WHERE id=:id");
     query.bindValue(":return_date", returnDate);
@@ -756,6 +821,17 @@ bool DatabaseManager::returnUniform(int issueId, const QString& returnDate)
     if (!query.exec()) {
         m_lastError = query.lastError().text();
         return false;
+    }
+
+    if (uniformId > 0) {
+        Uniform u = getUniform(uniformId);
+        QSqlQuery poolReturn;
+        poolReturn.prepare("UPDATE uniforms SET issued_count = MAX(0, COALESCE(issued_count, 0) - :qty) "
+                           "WHERE id = (SELECT id FROM uniforms WHERE type = :type AND team = :team AND COALESCE(issued_count, 0) > 0 ORDER BY issued_count DESC LIMIT 1)");
+        poolReturn.bindValue(":qty", qty);
+        poolReturn.bindValue(":type", u.getType());
+        poolReturn.bindValue(":team", u.getTeam());
+        poolReturn.exec();
     }
     return true;
 }
